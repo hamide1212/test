@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon.svg">
+<title>Salary Budget</title>
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--text:#f1f5f9;--mute:#94a3b8;--acc:#38bdf8;--ok:#34d399;--bad:#f87171;--line:#334155}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif;padding:16px;padding-bottom:40px;max-width:560px;margin-inline:auto}
+h1{font-size:20px;margin:0}
+.nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.nav button{background:var(--card);color:var(--text);border:0;border-radius:10px;width:44px;height:44px;font-size:20px}
+.nav .m{text-align:center}.nav .m small{color:var(--mute);display:block}
+.card{background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+label{color:var(--mute);font-size:13px;display:block;margin-bottom:4px}
+input{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px;font-size:16px;width:100%}
+.sal{font-size:22px;font-weight:600}
+.row{display:grid;grid-template-columns:1fr 78px;gap:8px;margin-bottom:6px}
+.amt{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 8px}
+.amt b{font-size:18px}
+.bar{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin-bottom:6px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.sp{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center}
+.sp span{color:var(--mute);font-size:13px}
+.left{font-size:13px;text-align:right;margin-top:4px;color:var(--ok)}.left.neg{color:var(--bad)}
+.item{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:12px}
+.item:last-child{border:0;margin:0;padding:0}
+.tot{display:flex;justify-content:space-between;font-weight:600}
+.tot.bad{color:var(--bad)}.tot.good{color:var(--ok)}
+.btns{display:flex;gap:8px;margin-top:10px}
+.btns button{flex:1;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:14px}
+.del{background:none;border:0;color:var(--bad);font-size:13px;padding:0;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="nav">
+  <button id="prev" aria-label="Previous month">‹</button>
+  <div class="m"><h1 id="month"></h1><small>Monthly budget</small></div>
+  <button id="next" aria-label="Next month">›</button>
+</div>
+
+<div class="card">
+  <label for="salary">Salary this month (MAD)</label>
+  <input id="salary" type="number" inputmode="decimal" min="0" class="sal">
+</div>
+
+<div id="list" class="card"></div>
+
+<div class="card">
+  <div class="tot" id="tot"><span>Total percentage</span><span id="totv"></span></div>
+  <div class="btns">
+    <button id="add">+ Add category</button>
+    <button id="reset">Reset to default</button>
+  </div>
+</div>
+
+<script>
+const KEY = 'salaryBudget.v1';
+const DEFAULT = [
+  {name:'Needs (food, ride, roof)', pct:55},
+  {name:'Fun', pct:5},
+  {name:'Emergency', pct:10},
+  {name:'Savings', pct:15},
+  {name:'Investment', pct:15},
+];
+let db = load();
+let cur = ym(new Date());
+
+function ym(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
+function shift(k,n){const [y,m]=k.split('-').map(Number);return ym(new Date(y,m-1+n,1))}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||{months:{}}}catch(e){return {months:{}}}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
+function fmt(n){return (Math.round(n*100)/100).toLocaleString('en-US',{maximumFractionDigits:2})}
+
+// A month inherits salary + percentages from the latest earlier month (or defaults).
+function getMonth(k){
+  if(!db.months[k]){
+    const prev = Object.keys(db.months).filter(x=>x<k).sort().pop();
+    const src = prev ? db.months[prev] : null;
+    db.months[k] = {
+      salary: src ? src.salary : 17000,
+      cats: (src ? src.cats : DEFAULT).map(c=>({name:c.name,pct:c.pct,spent:0}))
+    };
+  }
+  return db.months[k];
+}
+
+function render(){
+  const m = getMonth(cur);
+  document.getElementById('month').textContent =
+    new Date(cur+'-01').toLocaleDateString('en-US',{month:'long',year:'numeric'});
+  const sal = document.getElementById('salary');
+  if(document.activeElement!==sal) sal.value = m.salary;
+
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  m.cats.forEach((c,i)=>{
+    const amount = m.salary*c.pct/100, left = amount-(c.spent||0);
+    const used = amount>0 ? Math.min(100,(c.spent||0)/amount*100) : 0;
+    const el = document.createElement('div'); el.className='item';
+    el.innerHTML = `
+      <div class="row">
+        <input data-i="${i}" data-f="name" value="${c.name.replace(/"/g,'&quot;')}" aria-label="Category name">
+        <input data-i="${i}" data-f="pct" type="number" inputmode="decimal" min="0" step="any" value="${c.pct}" aria-label="Percent">
+      </div>
+      <div class="amt"><span>${c.pct}%</span><b>${fmt(amount)} MAD</b></div>
+      <div class="bar"><i style="width:${used}%"></i></div>
+      <div class="sp"><span>Spent</span>
+        <input data-i="${i}" data-f="spent" type="number" inputmode="decimal" min="0" value="${c.spent||''}" placeholder="0"></div>
+      <div class="left ${left<0?'neg':''}">${left<0?'Over by ':'Left: '}${fmt(Math.abs(left))} MAD</div>
+      <button class="del" data-del="${i}">Remove</button>`;
+    list.appendChild(el);
+  });
+  const total = m.cats.reduce((s,c)=>s+(+c.pct||0),0);
+  const t = document.getElementById('tot');
+  const ok = Math.abs(total-100)<0.001;
+  t.className = 'tot '+(ok?'good':'bad');
+  document.getElementById('totv').textContent =
+    fmt(total)+'%'+(ok?' ✓':total>100?' (over by '+fmt(total-100)+'%)':' ('+fmt(100-total)+'% unassigned)');
+}
+
+document.getElementById('list').addEventListener('input',e=>{
+  const t=e.target, i=t.dataset.i; if(i===undefined) return;
+  const c=getMonth(cur).cats[i], f=t.dataset.f;
+  c[f] = f==='name' ? t.value : (parseFloat(t.value)||0);
+  save();
+  // re-render everything except the field being typed in
+  const pos=t.selectionStart, id=[i,f];
+  render();
+  const n=document.querySelector(`[data-i="${id[0]}"][data-f="${id[1]}"]`);
+  if(n){n.focus(); try{n.setSelectionRange(pos,pos)}catch(_){}}
+});
+document.getElementById('list').addEventListener('click',e=>{
+  const d=e.target.dataset.del; if(d===undefined) return;
+  const m=getMonth(cur);
+  if(confirm('Remove "'+m.cats[d].name+'"?')){m.cats.splice(d,1);save();render()}
+});
+document.getElementById('salary').addEventListener('input',e=>{
+  getMonth(cur).salary = parseFloat(e.target.value)||0; save(); render();
+});
+document.getElementById('add').onclick=()=>{getMonth(cur).cats.push({name:'New category',pct:0,spent:0});save();render()};
+document.getElementById('reset').onclick=()=>{
+  if(!confirm('Reset this month\'s categories and percentages to default?')) return;
+  const m=getMonth(cur); m.cats=DEFAULT.map(c=>({...c,spent:0})); save(); render();
+};
+document.getElementById('prev').onclick=()=>{cur=shift(cur,-1);render()};
+document.getElementById('next').onclick=()=>{cur=shift(cur,1);render()};
+
+render();
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
