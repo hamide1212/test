@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rebab emulator</title>
+<meta name="claude:search" content="A playable rebab, the two-string bowed spike fiddle of Andalusian and Arabic music. Drag along the strings to slide pitch, and move up or down to change bow pressure. Choose a maqam to snap to its notes or glide freely. Drawn on a wooden neck with a skin-covered body; also called rabab, rebec or Arabic fiddle.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one wide wooden instrument stage on top, a readout strip under it, then a compact control panel. */
+:root{
+  --ink:#170f0a;
+  --wood:#2b1a10;
+  --panel:#241810;
+  --skin:#d8b98a;
+  --brass:#d49a3a;
+  --string:#f1e8d4;
+  --muted:#a89580;
+  --verdigris:#5cb7a0;
+  --display:"Amiri","Times New Roman",serif;
+  --body:"Figtree",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--ink);color:var(--string);font-family:var(--body);line-height:1.5;
+  background-image:radial-gradient(1200px 500px at 50% -10%,#3a2316 0,transparent 70%)}
+main{max-width:980px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:16px}
+header{display:flex;align-items:baseline;gap:16px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:700;font-size:2.4rem;margin:0;letter-spacing:.01em;text-wrap:balance}
+.ar{font-family:var(--display);font-size:1.7rem;color:var(--brass)}
+.sub{color:var(--muted);margin:0;flex-basis:100%;max-width:62ch}
+.stage{background:var(--wood);border:1px solid #4a3020;border-radius:14px;overflow:hidden;box-shadow:0 18px 40px #0008}
+canvas{display:block;width:100%;height:320px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+canvas:active{cursor:grabbing}
+.readout{display:flex;gap:24px;flex-wrap:wrap;align-items:baseline;padding:12px 18px;border-top:1px solid #4a3020;background:#1d130c;font-variant-numeric:tabular-nums}
+.readout .big{font-family:var(--display);font-size:2rem;line-height:1;min-width:3.4ch;color:var(--string)}
+.readout .k{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.readout .v{font-size:1rem}
+.readout .hint{margin-left:auto;color:var(--muted);font-size:.85rem;max-width:34ch}
+.panel{background:var(--panel);border:1px solid #4a3020;border-radius:14px;padding:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px 24px}
+.field{display:flex;flex-direction:column;gap:6px;min-width:0}
+label,.lab{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.lab output{color:var(--string);text-transform:none;letter-spacing:0;margin-left:6px}
+select,button{font:inherit;color:var(--string);background:#34221592;border:1px solid #5b3d28;border-radius:8px;padding:9px 10px}
+select{background:#34221a}
+button{cursor:pointer;background:var(--brass);color:#1a0f07;border-color:var(--brass);font-weight:600}
+button[aria-pressed="true"]{background:var(--verdigris);border-color:var(--verdigris)}
+input[type=range]{width:100%;accent-color:var(--brass)}
+.check{display:flex;gap:10px;align-items:center;text-transform:none;letter-spacing:0;font-size:.95rem;color:var(--string)}
+:focus-visible{outline:2px solid var(--verdigris);outline-offset:2px}
+.about{color:var(--muted);font-size:.92rem;max-width:72ch;margin:0}
+.about b{color:var(--string);font-weight:600}
+kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;font-size:.85em}
+@media (max-width:520px){h1{font-size:1.9rem}canvas{height:290px}.readout .hint{margin-left:0}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Rebab emulator</h1>
+    <span class="ar" lang="ar" dir="rtl">الرباب</span>
+    <p class="sub">A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.</p>
+  </header>
+
+  <section class="stage" aria-label="Rebab">
+    <canvas id="stage" aria-label="Rebab fingerboard. Drag horizontally to change pitch, vertically to change bow pressure."></canvas>
+    <div class="readout" id="readout">
+      <div><span class="k">Note</span><span class="big" id="rNote">–</span></div>
+      <div><span class="k">Pitch</span><span class="v" id="rHz">–</span></div>
+      <div><span class="k">Offset</span><span class="v" id="rCents">–</span></div>
+      <div><span class="k">String</span><span class="v" id="rString">–</span></div>
+      <div class="hint">Left to right raises the pitch. Slide down for more bow pressure and a brighter tone.</div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Controls">
+    <div class="field">
+      <label for="mode">Scale</label>
+      <select id="mode"></select>
+    </div>
+    <div class="field">
+      <label for="tuning">Lower string</label>
+      <select id="tuning">
+        <option value="130.81">C3 (upper G3)</option>
+        <option value="146.83">D3 (upper A3)</option>
+        <option value="164.81">E3 (upper B3)</option>
+        <option value="196" selected>G3 (upper D4)</option>
+        <option value="220">A3 (upper E4)</option>
+      </select>
+    </div>
+    <div class="field">
+      <span class="lab">Vibrato depth <output id="oVibD"></output></span>
+      <input type="range" id="vibDepth" min="0" max="50" step="1" value="18" aria-label="Vibrato depth">
+    </div>
+    <div class="field">
+      <span class="lab">Vibrato speed <output id="oVibR"></output></span>
+      <input type="range" id="vibRate" min="3" max="8" step="0.1" value="5.2" aria-label="Vibrato speed">
+    </div>
+    <div class="field">
+      <span class="lab">Glide between notes <output id="oGlide"></output></span>
+      <input type="range" id="glide" min="0" max="200" step="5" value="45" aria-label="Glide time">
+    </div>
+    <div class="field">
+      <span class="lab">Room <output id="oRev"></output></span>
+      <input type="range" id="reverb" min="0" max="100" step="1" value="35" aria-label="Room reverb">
+    </div>
+    <div class="field">
+      <span class="lab">Volume <output id="oVol"></output></span>
+      <input type="range" id="vol" min="0" max="100" step="1" value="80" aria-label="Volume">
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="lateVib" checked> Let vibrato bloom after the attack</label>
+      <button id="demo" type="button" aria-pressed="false">Play a short phrase</button>
+    </div>
+  </section>
+
+  <p class="about"><b>On the keyboard:</b> <kbd>A</kbd>–<kbd>;</kbd> play the lower string up the chosen scale, <kbd>Q</kbd>–<kbd>P</kbd> the upper string. Hold a key to keep bowing.</p>
+  <p class="about">The Andalusian rebab has two strings a fifth apart, no frets, and a body covered in skin that gives it a nasal, reedy voice. The player stops the strings with the side of a finger, so notes between the semitones, such as the neutral third of Rast and Bayati, are as easy as any other. Marks on the neck are spaced by real string length, so they crowd together towards the bridge.</p>
+</main>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const NOTES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const CH = [0,100,200,300,400,500,600,700,800,900,1000,1100];
+const MODES = {
+  free:   {name:'Free glide (no snapping)', cents:CH, snap:false},
+  rast:   {name:'Maqam Rast',   cents:[0,200,350,500,700,900,1050], snap:true},
+  bayati: {name:'Maqam Bayati', cents:[0,150,300,500,700,800,1000], snap:true},
+  hijaz:  {name:'Maqam Hijaz',  cents:[0,100,400,500,700,800,1000], snap:true},
+  major:  {name:'Major scale',  cents:[0,200,400,500,700,900,1100], snap:true},
+  penta:  {name:'Pentatonic',   cents:[0,200,400,700,900], snap:true}
+};
+for (const [k,m] of Object.entries(MODES)) $('mode').add(new Option(m.name,k));
+$('mode').value = 'rast';
+
+/* ---------- state ---------- */
+let tonic = +$('tuning').value;            // lower string open frequency
+const MAXP = 0.75;                          // fraction of string that can be stopped (two octaves)
+const opens = () => [tonic*1.5, tonic];     // lane 0 = upper string, lane 1 = lower string
+const LANE_NAME = ['Upper string','Lower string'];
+const mode = () => MODES[$('mode').value];
+const active = new Map();                   // id -> note
+const ghosts = [];                          // released notes fading out on screen
+let last = null;                            // last note, for the readout
+
+function candidates(lane){
+  const open = opens()[lane], out = [];
+  for (let o=0;o<3;o++) for (const c of mode().cents){
+    const f = tonic*Math.pow(2,(c+1200*o)/1200);
+    if (f >= open*0.9985 && f <= open*4.002) out.push(f);
+  }
+  return out;
+}
+function noteInfo(f){
+  const m = 69+12*Math.log2(f/440), r = Math.round(m);
+  return {pc:((r%12)+12)%12, oct:Math.floor(r/12)-1, cents:Math.round((m-r)*100), frac:(m-r)*100};
+}
+function tickLabel(f){
+  const n = noteInfo(f);
+  return NOTES[n.pc] + (n.frac>=25?'↑':n.frac<=-25?'↓':'');
+}
+
+/* ---------- audio ---------- */
+let ctx, bus, wet, master, noiseBuf;
+function ensureAudio(){
+  if (!ctx){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    const comp = ctx.createDynamicsCompressor();
+    master = ctx.createGain(); master.gain.value = $('vol').value/100;
+    bus = ctx.createGain();
+    const dry = ctx.createGain(); dry.gain.value = 0.9;
+    wet = ctx.createGain(); wet.gain.value = $('reverb').value/100*0.9;
+    const conv = ctx.createConvolver();
+    const len = Math.floor(ctx.sampleRate*2.4), ir = ctx.createBuffer(2,len,ctx.sampleRate);
+    for (let c=0;c<2;c++){ const d = ir.getChannelData(c); for (let i=0;i<len;i++) d[i] = (Math.random()*2-1)*Math.pow(1-i/len,2.6); }
+    conv.buffer = ir;
+    bus.connect(dry); dry.connect(master);
+    bus.connect(conv); conv.connect(wet); wet.connect(master);
+    master.connect(comp); comp.connect(ctx.destination);
+    const nl = ctx.sampleRate*2; noiseBuf = ctx.createBuffer(1,nl,ctx.sampleRate);
+    const nd = noiseBuf.getChannelData(0); for (let i=0;i<nl;i++) nd[i] = Math.random()*2-1;
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+}
+const cutoff = (p,lane) => (lane?650:850) + p*p*3600;
+const level  = p => 0.16 + 0.26*p;
+
+function makeVoice(lane,f,p){
+  const t = ctx.currentTime;
+  const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
+  o1.type = o2.type = 'sawtooth';
+  o1.frequency.value = o2.frequency.value = f;
+  o2.detune.value = 7;
+  const mix = ctx.createGain(); mix.gain.value = 0.5; o1.connect(mix); o2.connect(mix);
+
+  const lfo = ctx.createOscillator(); lfo.frequency.value = +$('vibRate').value;
+  const lg = ctx.createGain(); lg.gain.value = 0;
+  lfo.connect(lg); lg.connect(o1.detune); lg.connect(o2.detune);
+
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = cutoff(p,lane);
+  mix.connect(lp);
+
+  // fixed resonances stand in for the skin-covered body: they stay put as the pitch moves
+  const body = ctx.createGain();
+  [[300,5,2.2],[1150,6,1.5],[2500,3.5,0.8]].forEach(([fr,q,g])=>{
+    const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fr; b.Q.value = q;
+    const bg = ctx.createGain(); bg.gain.value = g;
+    lp.connect(b); b.connect(bg); bg.connect(body);
+  });
+  const direct = ctx.createGain(); direct.gain.value = 0.18; lp.connect(direct); direct.connect(body);
+
+  // rosin and hair noise
+  const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
+  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2400; nf.Q.value = 0.8;
+  const ng = ctx.createGain(); ng.gain.value = 0.02 + 0.05*p;
+  ns.connect(nf); nf.connect(ng);
+
+  const env = ctx.createGain(); env.gain.value = 0;
+  body.connect(env); ng.connect(env); env.connect(bus);
+  env.gain.setTargetAtTime(level(p), t, 0.05);
+
+  const v = {
+    lane,
+    vib(){
+      const d = +$('vibDepth').value, now = ctx.currentTime;
+      lfo.frequency.setTargetAtTime(+$('vibRate').value, now, 0.05);
+      lg.gain.cancelScheduledValues(now);
+      if ($('lateVib').checked) lg.gain.setTargetAtTime(d, v.t0+0.4, 0.35);
+      else lg.gain.setTargetAtTime(d, now, 0.05);
+    },
+    set(freq,tc){ const n = ctx.currentTime; o1.frequency.setTargetAtTime(freq,n,tc); o2.frequency.setTargetAtTime(freq,n,tc); },
+    press(pr,lane){
+      const n = ctx.currentTime;
+      lp.frequency.setTargetAtTime(cutoff(pr,lane),n,0.04);
+      env.gain.setTargetAtTime(level(pr),n,0.05);
+      ng.gain.setTargetAtTime(0.02+0.05*pr,n,0.05);
+    },
+    stop(){
+      const n = ctx.currentTime;
+      env.gain.cancelScheduledValues(n);
+      env.gain.setTargetAtTime(0,n,0.09);
+      [o1,o2,lfo,ns].forEach(o=>o.stop(n+0.8));
+    },
+    t0:t
+  };
+  o1.start(t); o2.start(t); lfo.start(t); ns.start(t);
+  v.vib();
+  return v;
+}
+
+/* ---------- geometry ---------- */
+const cv = $('stage'), g = cv.getContext('2d');
+let W=0,H=0,DPR=1,nutX=0,bridgeX=0,bodyR=0,laneY=[0,0],neckTop=0,neckBot=0;
+function layout(){
+  DPR = Math.min(window.devicePixelRatio||1,2);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR);
+  g.setTransform(DPR,0,0,DPR,0,0);
+  bodyR = Math.min(H*0.44, W*0.17);
+  bridgeX = W - bodyR - 14;
+  nutX = Math.max(52, W*0.07);
+  neckTop = H*0.12; neckBot = H*0.88;
+  laneY = [H*0.31, H*0.69];
+}
+const xFromFreq = (lane,f) => nutX + (1-opens()[lane]/f)/MAXP*(bridgeX-nutX);
+function freqFromX(lane,x){
+  const p = Math.min(1,Math.max(0,(x-nutX)/(bridgeX-nutX)))*MAXP;
+  return opens()[lane]/(1-p);
+}
+function resolve(lane,x){
+  const raw = freqFromX(lane,x);
+  if (!mode().snap) return raw;
+  let best = raw, bd = 1e9;
+  for (const c of candidates(lane)){ const d = Math.abs(Math.log2(c/raw)); if (d<bd){bd=d;best=c;} }
+  return best;
+}
+function pressureFromY(lane,y){
+  const a = lane===0 ? neckTop : H/2, b = lane===0 ? H/2 : neckBot;
+  return 0.1 + 0.9*Math.min(1,Math.max(0,(y-a)/(b-a)));
+}
+const glideTc = () => mode().snap ? Math.max(0.005,$('glide').value/1000/3) : 0.012;
+
+/* ---------- note control ---------- */
+function begin(id,lane,x,y){
+  end(id);
+  const f = resolve(lane,x), p = pressureFromY(lane,y);
+  const n = {id,lane,f,p,y,amp:0,voice:makeVoice(lane,f,p)};
+  active.set(id,n); last = n; showReadout();
+}
+function move(id,x,y){
+  const n = active.get(id); if (!n) return;
+  const f = resolve(n.lane,x), p = pressureFromY(n.lane,y);
+  if (f !== n.f){ n.voice.set(f,glideTc()); n.f = f; }
+  if (Math.abs(p-n.p)>0.01){ n.voice.press(p,n.lane); n.p = p; }
+  n.y = y; last = n; showReadout();
+}
+function end(id){
+  const n = active.get(id); if (!n) return;
+  n.voice.stop(); active.delete(id);
+  ghosts.push({lane:n.lane,f:n.f,amp:n.amp});
+}
+function showReadout(){
+  if (!last) return;
+  const i = noteInfo(last.f);
+  $('rNote').textContent = NOTES[i.pc]+i.oct;
+  $('rHz').textContent = last.f.toFixed(1)+' Hz';
+  $('rCents').textContent = (i.cents>0?'+':'')+i.cents+' cents';
+  $('rString').textContent = LANE_NAME[last.lane];
+}
+
+/* ---------- pointer ---------- */
+function pt(e){ const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; }
+cv.addEventListener('pointerdown',e=>{
+  e.preventDefault(); ensureAudio();
+  const q = pt(e); cv.setPointerCapture(e.pointerId);
+  begin('p'+e.pointerId, q.y<H/2?0:1, q.x, q.y);
+});
+cv.addEventListener('pointermove',e=>{ if (active.has('p'+e.pointerId)){ const q = pt(e); move('p'+e.pointerId,q.x,q.y); } });
+for (const t of ['pointerup','pointercancel','lostpointercapture']) cv.addEventListener(t,e=>end('p'+e.pointerId));
+
+/* ---------- keyboard ---------- */
+const KEYS = {
+  lower:['KeyA','KeyS','KeyD','KeyF','KeyG','KeyH','KeyJ','KeyK','KeyL','Semicolon'],
+  upper:['KeyQ','KeyW','KeyE','KeyR','KeyT','KeyY','KeyU','KeyI','KeyO','KeyP']
+};
+addEventListener('keydown',e=>{
+  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /^(SELECT|INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
+  let lane=-1, idx=KEYS.upper.indexOf(e.code);
+  if (idx>=0) lane=0; else { idx = KEYS.lower.indexOf(e.code); if (idx>=0) lane=1; }
+  if (lane<0) return;
+  const f = candidates(lane)[idx]; if (!f) return;
+  e.preventDefault(); ensureAudio();
+  begin('k'+e.code,lane,xFromFreq(lane,f),laneY[lane]+H*0.1);
+});
+addEventListener('keyup',e=>end('k'+e.code));
+addEventListener('blur',()=>{ for (const id of [...active.keys()]) end(id); });
+
+/* ---------- controls ---------- */
+const fmt = {
+  oVibD:v=>v+' cents', oVibR:v=>(+v).toFixed(1)+' Hz', oGlide:v=>v+' ms', oRev:v=>v+'%', oVol:v=>v+'%'
+};
+function syncControls(){
+  $('oVibD').textContent = fmt.oVibD($('vibDepth').value);
+  $('oVibR').textContent = fmt.oVibR($('vibRate').value);
+  $('oGlide').textContent = fmt.oGlide($('glide').value);
+  $('oRev').textContent = fmt.oRev($('reverb').value);
+  $('oVol').textContent = fmt.oVol($('vol').value);
+}
+$('vibDepth').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n.voice.vib()); });
+$('vibRate').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n.voice.vib()); });
+$('lateVib').addEventListener('change',()=>active.forEach(n=>n.voice.vib()));
+$('glide').addEventListener('input',syncControls);
+$('reverb').addEventListener('input',()=>{ syncControls(); if (wet) wet.gain.setTargetAtTime($('reverb').value/100*0.9,ctx.currentTime,0.05); });
+$('vol').addEventListener('input',()=>{ syncControls(); if (master) master.gain.setTargetAtTime($('vol').value/100,ctx.currentTime,0.03); });
+$('tuning').addEventListener('change',()=>{ tonic = +$('tuning').value; });
+syncControls();
+
+/* ---------- demo phrase ---------- */
+// [lane, scale step, beats]; step null = lift the bow
+const PHRASE = [
+  [1,0,1],[1,1,.5],[1,2,.5],[1,3,1],[1,2,.5],[1,1,.5],[1,2,1.5],[1,0,1],[1,null,.3],
+  [1,2,.5],[1,3,.5],[1,4,1],[1,3,.5],[1,4,.5],[1,5,1.5],
+  [0,2,.5],[0,3,.5],[0,4,1.5],[0,3,.5],[0,2,.5],[0,1,1],
+  [1,6,.5],[1,5,.5],[1,4,1],[1,3,.5],[1,2,.5],[1,1,.5],[1,0,3],[1,null,.5]
+];
+let demoRun = 0;
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+async function playDemo(){
+  const token = ++demoRun, prevMode = $('mode').value;
+  ensureAudio();
+  $('demo').setAttribute('aria-pressed','true'); $('demo').textContent = 'Stop the phrase';
+  const beat = 460;
+  let curLane = -1;
+  for (const [lane,step,beats] of PHRASE){
+    if (token !== demoRun) break;
+    if (step === null){ end('demo'); curLane = -1; }
+    else {
+      const list = candidates(lane), f = list[Math.min(step,list.length-1)];
+      const x = xFromFreq(lane,f), y = laneY[lane]+H*0.12;
+      if (curLane !== lane){ begin('demo',lane,x,y); curLane = lane; } else move('demo',x,y);
+    }
+    await sleep(beats*beat);
+  }
+  end('demo');
+  if (token === demoRun){ $('demo').setAttribute('aria-pressed','false'); $('demo').textContent = 'Play a short phrase'; }
+}
+$('demo').addEventListener('click',()=>{
+  if ($('demo').getAttribute('aria-pressed')==='true'){
+    demoRun++; end('demo');
+    $('demo').setAttribute('aria-pressed','false'); $('demo').textContent = 'Play a short phrase';
+  } else playDemo();
+});
+
+/* ---------- drawing ---------- */
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function drawStatic(){
+  g.clearRect(0,0,W,H);
+  // neck
+  const nk = g.createLinearGradient(0,neckTop,0,neckBot);
+  nk.addColorStop(0,'#1a0f09'); nk.addColorStop(.5,'#2a1a10'); nk.addColorStop(1,'#150c07');
+  g.fillStyle = nk;
+  g.beginPath(); g.roundRect(nutX-34,neckTop,bridgeX-nutX+34,neckBot-neckTop,10); g.fill();
+  g.strokeStyle = '#4a3020'; g.lineWidth = 1; g.stroke();
+  // body: wooden bowl with skin
+  const cx = bridgeX, cy = H/2;
+  g.fillStyle = '#3b2415'; g.beginPath(); g.arc(cx,cy,bodyR+8,0,Math.PI*2); g.fill();
+  const sk = g.createRadialGradient(cx-bodyR*.3,cy-bodyR*.3,bodyR*.1,cx,cy,bodyR);
+  sk.addColorStop(0,'#ecd6ab'); sk.addColorStop(1,'#c29c66');
+  g.fillStyle = sk; g.beginPath(); g.arc(cx,cy,bodyR,0,Math.PI*2); g.fill();
+  g.strokeStyle = 'rgba(80,50,20,.25)'; g.lineWidth = 1;
+  for (let i=1;i<4;i++){ g.beginPath(); g.arc(cx,cy,bodyR*i/4,0,Math.PI*2); g.stroke(); }
+  // bridge
+  g.fillStyle = '#3a2214'; g.beginPath(); g.roundRect(bridgeX-3,laneY[0]-26,6,laneY[1]-laneY[0]+52,3); g.fill();
+  // pegs and nut
+  for (const y of laneY){
+    g.fillStyle = '#d49a3a'; g.beginPath(); g.roundRect(nutX-30,y-5,22,10,5); g.fill();
+    g.fillStyle = '#8a5f1f'; g.beginPath(); g.arc(nutX-26,y,5,0,Math.PI*2); g.fill();
+  }
+  g.fillStyle = '#e9dcc0'; g.fillRect(nutX-3,neckTop+4,4,neckBot-neckTop-8);
+  // ticks
+  g.font = '11px Figtree, sans-serif'; g.textAlign = 'center';
+  for (let lane=0;lane<2;lane++){
+    const y = laneY[lane], snap = mode().snap;
+    let lastLabel = -99;
+    for (const f of candidates(lane)){
+      const x = xFromFreq(lane,f);
+      const l = Math.log2(f/tonic), isTonic = Math.abs(l-Math.round(l))<0.002;
+      const onSkin = x > bridgeX-bodyR*0.95;
+      g.strokeStyle = isTonic ? (onSkin?'#7a4a10':'#d49a3a') : onSkin ? 'rgba(40,22,10,.7)' : snap ? 'rgba(241,232,212,.55)' : 'rgba(241,232,212,.22)';
+      g.lineWidth = isTonic ? 2 : 1;
+      g.beginPath(); g.moveTo(x,y-14); g.lineTo(x,y+14); g.stroke();
+      if (x-lastLabel > 26 && x > nutX+8){
+        g.fillStyle = onSkin ? '#3a2210' : isTonic ? '#d49a3a' : '#a89580';
+        g.fillText(tickLabel(f),x,lane===0?y-20:y+27);
+        lastLabel = x;
+      }
+    }
+  }
+}
+function drawStrings(t){
+  const sounding = [0,0];
+  const acts = [...active.values()];
+  for (const n of acts){ n.amp += (1-n.amp)*.12; sounding[n.lane] = Math.max(sounding[n.lane],n.amp); }
+  for (let i=ghosts.length-1;i>=0;i--){ ghosts[i].amp *= .9; if (ghosts[i].amp<.02) ghosts.splice(i,1); }
+  for (const gh of ghosts) sounding[gh.lane] = Math.max(sounding[gh.lane],gh.amp);
+  for (let lane=0;lane<2;lane++){
+    const y = laneY[lane];
+    const src = acts.find(n=>n.lane===lane) || ghosts.find(h=>h.lane===lane);
+    const fx = src ? xFromFreq(lane,src.f) : nutX;
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(30,15,5,.45)'; g.lineWidth = (lane===0 ? 1.6 : 2.6)+2;
+    g.beginPath(); g.moveTo(fx,y+1.5); g.lineTo(bridgeX,y+1.5); g.stroke();
+    g.strokeStyle = '#f1e8d4'; g.lineWidth = lane===0 ? 1.6 : 2.6;
+    g.beginPath(); g.moveTo(nutX-24,y); g.lineTo(fx,y);
+    const a = reduce ? 0 : sounding[lane]*3.2;
+    if (a>0.05){
+      const span = bridgeX-fx;
+      for (let x=fx;x<=bridgeX;x+=4) g.lineTo(x, y + a*Math.sin(Math.PI*(x-fx)/span)*Math.sin(t*0.05*(lane?1:1.5)));
+    }
+    g.lineTo(bridgeX,y); g.stroke();
+  }
+  // bow: moves along its own length while any string sounds
+  const any = Math.max(sounding[0],sounding[1]);
+  const bx = bridgeX - bodyR*0.5, by = reduce ? 0 : any*Math.sin(t*0.0025)*18;
+  g.save(); g.translate(bx,H/2+by); g.rotate(0.06);
+  g.strokeStyle = '#6b3f1f'; g.lineWidth = 6; g.beginPath(); g.moveTo(0,-H*.4); g.lineTo(0,H*.4); g.stroke();
+  g.strokeStyle = '#c99a5c'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-1,-H*.4); g.lineTo(-1,H*.4); g.stroke();
+  g.fillStyle = '#e9dcc0'; g.fillRect(-9,-H*.4-3,18,6); g.fillRect(-9,H*.4-3,18,6);
+  g.restore();
+  // finger markers
+  for (const n of acts){
+    const x = xFromFreq(n.lane,n.f), y = Math.min(neckBot-6,Math.max(neckTop+6,n.y));
+    g.strokeStyle = 'rgba(92,183,160,.5)'; g.lineWidth = 1; g.setLineDash([3,4]);
+    g.beginPath(); g.moveTo(x,y); g.lineTo(x,laneY[n.lane]); g.stroke(); g.setLineDash([]);
+    g.fillStyle = 'rgba(92,183,160,.28)'; g.strokeStyle = '#5cb7a0'; g.lineWidth = 2;
+    g.beginPath(); g.arc(x,y,9+n.p*9,0,Math.PI*2); g.fill(); g.stroke();
+    g.fillStyle = '#5cb7a0'; g.beginPath(); g.arc(x,laneY[n.lane],4,0,Math.PI*2); g.fill();
+  }
+}
+function frame(t){
+  drawStatic(); drawStrings(t);
+  requestAnimationFrame(frame);
+}
+function redrawOnce(){ layout(); }
+new ResizeObserver(redrawOnce).observe(cv);
+layout(); requestAnimationFrame(frame);
+</script>
+</body>
+</html>
