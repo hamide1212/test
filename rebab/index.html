@@ -94,25 +94,31 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
         <option value="130.81">C3 (upper G3)</option>
         <option value="146.83">D3 (upper A3)</option>
         <option value="164.81">E3 (upper B3)</option>
-        <option value="196" selected>G3 (upper D4)</option>
-        <option value="220">A3 (upper E4)</option>
+        <option value="196">G3 (upper D4)</option>
+        <option value="220" selected>A3 (upper E4)</option>
+        <option value="246.94">B3 (upper F♯4)</option>
+        <option value="293.66">D4 (upper A4)</option>
       </select>
     </div>
     <div class="field">
       <span class="lab">Vibrato depth <output id="oVibD"></output></span>
-      <input type="range" id="vibDepth" min="0" max="50" step="1" value="6" aria-label="Vibrato depth">
+      <input type="range" id="vibDepth" min="0" max="50" step="1" value="5" aria-label="Vibrato depth">
     </div>
     <div class="field">
       <span class="lab">Vibrato speed <output id="oVibR"></output></span>
-      <input type="range" id="vibRate" min="3" max="8" step="0.1" value="5.5" aria-label="Vibrato speed">
+      <input type="range" id="vibRate" min="3" max="8" step="0.1" value="6" aria-label="Vibrato speed">
     </div>
     <div class="field">
       <span class="lab">Glide between notes <output id="oGlide"></output></span>
       <input type="range" id="glide" min="0" max="200" step="5" value="45" aria-label="Glide time">
     </div>
     <div class="field">
+      <span class="lab">Bow strokes <output id="oStr"></output></span>
+      <input type="range" id="strokes" min="0" max="8" step="0.5" value="3" aria-label="Bow stroke rate, zero for one long stroke">
+    </div>
+    <div class="field">
       <span class="lab">Room <output id="oRev"></output></span>
-      <input type="range" id="reverb" min="0" max="100" step="1" value="20" aria-label="Room reverb">
+      <input type="range" id="reverb" min="0" max="100" step="1" value="12" aria-label="Room reverb">
     </div>
     <div class="field">
       <span class="lab">Volume <output id="oVol"></output></span>
@@ -125,7 +131,7 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
   </section>
 
   <p class="about"><b>On the keyboard:</b> <kbd>A</kbd>–<kbd>;</kbd> play the lower string up the chosen scale, <kbd>Q</kbd>–<kbd>P</kbd> the upper string. Hold a key to keep bowing.</p>
-  <p class="about">The Amazigh rrbab of the Souss is a single horsehair string over a skin-covered body. Its voice is raspy and nasal, with a lot of bow noise, little vibrato, and melodies that lean on pentatonic and neutral-third scales. Switch to the Andalusian rebab for two strings and a smoother tone. The Andalusian rebab has two strings a fifth apart, no frets, and a body covered in skin that gives it a nasal, reedy voice. The player stops the strings with the side of a finger, so notes between the semitones, such as the neutral third of Rast and Bayati, are as easy as any other. Marks on the neck are spaced by real string length, so they crowd together towards the bridge.</p>
+  <p class="about">The Amazigh rrbab of the Souss is a single horsehair string over a skin-covered body. Its voice is thin, piercing and buzzy, bowed in short repeated strokes, with little vibrato and a scoop up into each note, and melodies that lean on pentatonic and neutral-third scales. Switch to the Andalusian rebab for two strings and a smoother tone. The Andalusian rebab has two strings a fifth apart, no frets, and a body covered in skin that gives it a nasal, reedy voice. The player stops the strings with the side of a finger, so notes between the semitones, such as the neutral third of Rast and Bayati, are as easy as any other. Marks on the neck are spaced by real string length, so they crowd together towards the bridge.</p>
 </main>
 
 <script>
@@ -196,12 +202,12 @@ function ensureAudio(){
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
-const cutoff = (p,lane) => one() ? 1300 + p*p*4200 : (lane?650:850) + p*p*3600;
+const cutoff = (p,lane) => one() ? 2200 + p*p*5000 : (lane?650:850) + p*p*3600;
 const level  = p => (0.16 + 0.26*p)*(one()?0.8:1);
-const noiseLvl = p => one() ? 0.05+0.11*p : 0.02+0.05*p;
+const noiseLvl = p => one() ? 0.02+0.05*p : 0.02+0.05*p;
 function shaperCurve(k){ const n=1024,c=new Float32Array(n); for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=Math.tanh(k*x)/Math.tanh(k);} return c; }
 const FORMANTS = {
-  amazigh:[[420,7,2.4],[900,8,1.8],[1700,6,1.4],[3000,4,.8]],
+  amazigh:[[650,9,1.6],[1500,8,2.2],[2300,7,2.4],[3400,5,1.2]],
   andalusian:[[300,5,2.2],[1150,6,1.5],[2500,3.5,.8]]
 };
 
@@ -221,7 +227,7 @@ function makeVoice(lane,f,p){
   mix.connect(lp);
   let src = lp;
   if (one()){ // coarse horsehair buzz
-    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(3.5); ws.oversample = '2x';
+    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(5); ws.oversample = '2x';
     lp.connect(ws); src = ws;
   }
 
@@ -240,8 +246,13 @@ function makeVoice(lane,f,p){
   const ng = ctx.createGain(); ng.gain.value = noiseLvl(p);
   ns.connect(nf); nf.connect(ng);
 
+  // bridge rasp: the noise is multiplied by the string signal, so it buzzes with every cycle
+  if (one()){ const rg = ctx.createGain(); rg.gain.value = 0.6; lp.connect(rg); rg.connect(ng.gain); }
+
   const env = ctx.createGain(); env.gain.value = 0;
-  body.connect(env); ng.connect(env); env.connect(bus);
+  const trem = ctx.createGain(); trem.gain.value = 1;
+  const sl = ctx.createOscillator(); const sg = ctx.createGain(); sg.gain.value = 0; sl.connect(sg); sg.connect(trem.gain);
+  body.connect(env); ng.connect(env); env.connect(trem); trem.connect(bus);
   env.gain.setTargetAtTime(level(p), t, 0.05);
 
   const v = {
@@ -252,6 +263,12 @@ function makeVoice(lane,f,p){
       lg.gain.cancelScheduledValues(now);
       if ($('lateVib').checked) lg.gain.setTargetAtTime(d, v.t0+0.4, 0.35);
       else lg.gain.setTargetAtTime(d, now, 0.05);
+    },
+    strokes(){
+      const r = +$('strokes').value, n = ctx.currentTime;
+      sl.frequency.setTargetAtTime(r||1,n,0.05);
+      trem.gain.setTargetAtTime(r?0.65:1,n,0.08);
+      sg.gain.setTargetAtTime(r?0.35:0,n,0.08);
     },
     set(freq,tc){ const n = ctx.currentTime; o1.frequency.setTargetAtTime(freq,n,tc); o2.frequency.setTargetAtTime(freq,n,tc); },
     press(pr,lane){
@@ -264,12 +281,15 @@ function makeVoice(lane,f,p){
       const n = ctx.currentTime;
       env.gain.cancelScheduledValues(n);
       env.gain.setTargetAtTime(0,n,0.09);
-      [o1,o2,lfo,ns].forEach(o=>o.stop(n+0.8));
+      [o1,o2,lfo,ns,sl].forEach(o=>o.stop(n+0.8));
     },
     t0:t
   };
-  o1.start(t); o2.start(t); lfo.start(t); ns.start(t);
-  v.vib();
+  o1.start(t); o2.start(t); lfo.start(t); ns.start(t); sl.start(t);
+  v.vib(); v.strokes();
+  if (one()){ // players scoop up into each note
+    for (const o of [o1,o2]){ o.frequency.setValueAtTime(f*0.95,t); o.frequency.setTargetAtTime(f,t,0.04); }
+  }
   return v;
 }
 
@@ -363,11 +383,12 @@ addEventListener('blur',()=>{ for (const id of [...active.keys()]) end(id); });
 
 /* ---------- controls ---------- */
 const fmt = {
-  oVibD:v=>v+' cents', oVibR:v=>(+v).toFixed(1)+' Hz', oGlide:v=>v+' ms', oRev:v=>v+'%', oVol:v=>v+'%'
+  oVibD:v=>v+' cents', oVibR:v=>(+v).toFixed(1)+' Hz', oGlide:v=>v+' ms', oStr:v=>+v?(+v).toFixed(1)+' per second':'one long stroke', oRev:v=>v+'%', oVol:v=>v+'%'
 };
 function syncControls(){
   $('oVibD').textContent = fmt.oVibD($('vibDepth').value);
   $('oVibR').textContent = fmt.oVibR($('vibRate').value);
+  $('oStr').textContent = fmt.oStr($('strokes').value);
   $('oGlide').textContent = fmt.oGlide($('glide').value);
   $('oRev').textContent = fmt.oRev($('reverb').value);
   $('oVol').textContent = fmt.oVol($('vol').value);
@@ -376,20 +397,21 @@ $('vibDepth').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n
 $('vibRate').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n.voice.vib()); });
 $('lateVib').addEventListener('change',()=>active.forEach(n=>n.voice.vib()));
 $('glide').addEventListener('input',syncControls);
+$('strokes').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n.voice.strokes()); });
 $('reverb').addEventListener('input',()=>{ syncControls(); if (wet) wet.gain.setTargetAtTime($('reverb').value/100*0.9,ctx.currentTime,0.05); });
 $('vol').addEventListener('input',()=>{ syncControls(); if (master) master.gain.setTargetAtTime($('vol').value/100,ctx.currentTime,0.03); });
 $('tuning').addEventListener('change',()=>{ tonic = +$('tuning').value; });
 const PRESET = {
-  amazigh:{vibDepth:6,vibRate:5.5,reverb:20,mode:'souss',sub:'A one-string horsehair fiddle with a skin-covered body. Press and drag along the string to bow it and slide the pitch.'},
-  andalusian:{vibDepth:18,vibRate:5.2,reverb:35,mode:'rast',sub:'A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.'}
+  amazigh:{vibDepth:5,vibRate:6,reverb:12,strokes:3,mode:'souss',sub:'A one-string horsehair fiddle with a skin-covered body. Press and drag along the string to bow it and slide the pitch.'},
+  andalusian:{vibDepth:18,vibRate:5.2,reverb:35,strokes:0,mode:'rast',sub:'A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.'}
 };
 function applyInstrument(){
   const p = PRESET[$('inst').value];
   for (const id of [...active.keys()]) end(id);
-  $('vibDepth').value = p.vibDepth; $('vibRate').value = p.vibRate; $('reverb').value = p.reverb; $('mode').value = p.mode;
+  $('vibDepth').value = p.vibDepth; $('vibRate').value = p.vibRate; $('reverb').value = p.reverb; $('strokes').value = p.strokes; $('mode').value = p.mode;
   $('sub').textContent = p.sub;
   if (wet) wet.gain.setTargetAtTime(p.reverb/100*0.9,ctx.currentTime,0.05);
-  layout(); syncControls();
+  layout(); syncControls(); active.forEach(n=>n.voice.strokes());
 }
 $('inst').addEventListener('change',applyInstrument);
 
@@ -407,7 +429,7 @@ async function playDemo(){
   const token = ++demoRun, prevMode = $('mode').value;
   ensureAudio();
   $('demo').setAttribute('aria-pressed','true'); $('demo').textContent = 'Stop the phrase';
-  const beat = 460;
+  const beat = one() ? 330 : 460;
   let curLane = -1;
   for (let [lane,step,beats] of PHRASE){
     if (token !== demoRun) break;
