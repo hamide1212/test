@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rebab emulator</title>
-<meta name="claude:search" content="A playable rebab, the two-string bowed spike fiddle of Andalusian and Arabic music. Drag along the strings to slide pitch, and move up or down to change bow pressure. Choose a maqam to snap to its notes or glide freely. Drawn on a wooden neck with a skin-covered body; also called rabab, rebec or Arabic fiddle.">
+<meta name="claude:search" content="A playable Amazigh rrbab, the one-string horsehair fiddle of Morocco, with a two-string Andalusian rebab option. Drag along the strings to slide pitch, and move up or down to change bow pressure. Choose a maqam to snap to its notes or glide freely. Drawn on a wooden neck with a skin-covered body; also called rabab, rebec or Arabic fiddle.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
@@ -61,8 +61,8 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
 <main>
   <header>
     <h1>Rebab emulator</h1>
-    <span class="ar" lang="ar" dir="rtl">الرباب</span>
-    <p class="sub">A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.</p>
+    <span class="ar" lang="ber" dir="ltr">ⵕⵕⴱⴰⴱ</span>
+    <p class="sub" id="sub"></p>
   </header>
 
   <section class="stage" aria-label="Rebab">
@@ -77,6 +77,13 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
   </section>
 
   <section class="panel" aria-label="Controls">
+    <div class="field">
+      <label for="inst">Instrument</label>
+      <select id="inst">
+        <option value="amazigh" selected>Amazigh rrbab (one string)</option>
+        <option value="andalusian">Andalusian rebab (two strings)</option>
+      </select>
+    </div>
     <div class="field">
       <label for="mode">Scale</label>
       <select id="mode"></select>
@@ -93,11 +100,11 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
     </div>
     <div class="field">
       <span class="lab">Vibrato depth <output id="oVibD"></output></span>
-      <input type="range" id="vibDepth" min="0" max="50" step="1" value="18" aria-label="Vibrato depth">
+      <input type="range" id="vibDepth" min="0" max="50" step="1" value="6" aria-label="Vibrato depth">
     </div>
     <div class="field">
       <span class="lab">Vibrato speed <output id="oVibR"></output></span>
-      <input type="range" id="vibRate" min="3" max="8" step="0.1" value="5.2" aria-label="Vibrato speed">
+      <input type="range" id="vibRate" min="3" max="8" step="0.1" value="5.5" aria-label="Vibrato speed">
     </div>
     <div class="field">
       <span class="lab">Glide between notes <output id="oGlide"></output></span>
@@ -105,7 +112,7 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
     </div>
     <div class="field">
       <span class="lab">Room <output id="oRev"></output></span>
-      <input type="range" id="reverb" min="0" max="100" step="1" value="35" aria-label="Room reverb">
+      <input type="range" id="reverb" min="0" max="100" step="1" value="20" aria-label="Room reverb">
     </div>
     <div class="field">
       <span class="lab">Volume <output id="oVol"></output></span>
@@ -118,7 +125,7 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
   </section>
 
   <p class="about"><b>On the keyboard:</b> <kbd>A</kbd>–<kbd>;</kbd> play the lower string up the chosen scale, <kbd>Q</kbd>–<kbd>P</kbd> the upper string. Hold a key to keep bowing.</p>
-  <p class="about">The Andalusian rebab has two strings a fifth apart, no frets, and a body covered in skin that gives it a nasal, reedy voice. The player stops the strings with the side of a finger, so notes between the semitones, such as the neutral third of Rast and Bayati, are as easy as any other. Marks on the neck are spaced by real string length, so they crowd together towards the bridge.</p>
+  <p class="about">The Amazigh rrbab of the Souss is a single horsehair string over a skin-covered body. Its voice is raspy and nasal, with a lot of bow noise, little vibrato, and melodies that lean on pentatonic and neutral-third scales. Switch to the Andalusian rebab for two strings and a smoother tone. The Andalusian rebab has two strings a fifth apart, no frets, and a body covered in skin that gives it a nasal, reedy voice. The player stops the strings with the side of a finger, so notes between the semitones, such as the neutral third of Rast and Bayati, are as easy as any other. Marks on the neck are spaced by real string length, so they crowd together towards the bridge.</p>
 </main>
 
 <script>
@@ -132,16 +139,19 @@ const MODES = {
   bayati: {name:'Maqam Bayati', cents:[0,150,300,500,700,800,1000], snap:true},
   hijaz:  {name:'Maqam Hijaz',  cents:[0,100,400,500,700,800,1000], snap:true},
   major:  {name:'Major scale',  cents:[0,200,400,500,700,900,1100], snap:true},
-  penta:  {name:'Pentatonic',   cents:[0,200,400,700,900], snap:true}
+  penta:  {name:'Pentatonic',   cents:[0,200,400,700,900], snap:true},
+  souss:  {name:'Amazigh pentatonic', cents:[0,200,500,700,900], snap:true},
+  neutral:{name:'Amazigh with neutral third', cents:[0,200,350,500,700,900], snap:true}
 };
 for (const [k,m] of Object.entries(MODES)) $('mode').add(new Option(m.name,k));
-$('mode').value = 'rast';
+$('mode').value = 'souss';
 
 /* ---------- state ---------- */
 let tonic = +$('tuning').value;            // lower string open frequency
 const MAXP = 0.75;                          // fraction of string that can be stopped (two octaves)
 const opens = () => [tonic*1.5, tonic];     // lane 0 = upper string, lane 1 = lower string
-const LANE_NAME = ['Upper string','Lower string'];
+const one = () => $('inst').value === 'amazigh';
+const laneName = l => one() ? 'Horsehair string' : ['Upper string','Lower string'][l];
 const mode = () => MODES[$('mode').value];
 const active = new Map();                   // id -> note
 const ghosts = [];                          // released notes fading out on screen
@@ -186,15 +196,21 @@ function ensureAudio(){
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
-const cutoff = (p,lane) => (lane?650:850) + p*p*3600;
-const level  = p => 0.16 + 0.26*p;
+const cutoff = (p,lane) => one() ? 1300 + p*p*4200 : (lane?650:850) + p*p*3600;
+const level  = p => (0.16 + 0.26*p)*(one()?0.8:1);
+const noiseLvl = p => one() ? 0.05+0.11*p : 0.02+0.05*p;
+function shaperCurve(k){ const n=1024,c=new Float32Array(n); for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=Math.tanh(k*x)/Math.tanh(k);} return c; }
+const FORMANTS = {
+  amazigh:[[420,7,2.4],[900,8,1.8],[1700,6,1.4],[3000,4,.8]],
+  andalusian:[[300,5,2.2],[1150,6,1.5],[2500,3.5,.8]]
+};
 
 function makeVoice(lane,f,p){
   const t = ctx.currentTime;
   const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
   o1.type = o2.type = 'sawtooth';
   o1.frequency.value = o2.frequency.value = f;
-  o2.detune.value = 7;
+  o2.detune.value = one()?13:7;
   const mix = ctx.createGain(); mix.gain.value = 0.5; o1.connect(mix); o2.connect(mix);
 
   const lfo = ctx.createOscillator(); lfo.frequency.value = +$('vibRate').value;
@@ -203,20 +219,25 @@ function makeVoice(lane,f,p){
 
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = cutoff(p,lane);
   mix.connect(lp);
+  let src = lp;
+  if (one()){ // coarse horsehair buzz
+    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(3.5); ws.oversample = '2x';
+    lp.connect(ws); src = ws;
+  }
 
   // fixed resonances stand in for the skin-covered body: they stay put as the pitch moves
   const body = ctx.createGain();
-  [[300,5,2.2],[1150,6,1.5],[2500,3.5,0.8]].forEach(([fr,q,g])=>{
+  FORMANTS[one()?'amazigh':'andalusian'].forEach(([fr,q,g])=>{
     const b = ctx.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fr; b.Q.value = q;
     const bg = ctx.createGain(); bg.gain.value = g;
-    lp.connect(b); b.connect(bg); bg.connect(body);
+    src.connect(b); b.connect(bg); bg.connect(body);
   });
-  const direct = ctx.createGain(); direct.gain.value = 0.18; lp.connect(direct); direct.connect(body);
+  const direct = ctx.createGain(); direct.gain.value = 0.18; src.connect(direct); direct.connect(body);
 
   // rosin and hair noise
   const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
-  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 2400; nf.Q.value = 0.8;
-  const ng = ctx.createGain(); ng.gain.value = 0.02 + 0.05*p;
+  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = one()?3200:2400; nf.Q.value = one()?0.6:0.8;
+  const ng = ctx.createGain(); ng.gain.value = noiseLvl(p);
   ns.connect(nf); nf.connect(ng);
 
   const env = ctx.createGain(); env.gain.value = 0;
@@ -237,7 +258,7 @@ function makeVoice(lane,f,p){
       const n = ctx.currentTime;
       lp.frequency.setTargetAtTime(cutoff(pr,lane),n,0.04);
       env.gain.setTargetAtTime(level(pr),n,0.05);
-      ng.gain.setTargetAtTime(0.02+0.05*pr,n,0.05);
+      ng.gain.setTargetAtTime(noiseLvl(pr),n,0.05);
     },
     stop(){
       const n = ctx.currentTime;
@@ -264,7 +285,7 @@ function layout(){
   bridgeX = W - bodyR - 14;
   nutX = Math.max(52, W*0.07);
   neckTop = H*0.12; neckBot = H*0.88;
-  laneY = [H*0.31, H*0.69];
+  laneY = one() ? [H/2,H/2] : [H*0.31, H*0.69];
 }
 const xFromFreq = (lane,f) => nutX + (1-opens()[lane]/f)/MAXP*(bridgeX-nutX);
 function freqFromX(lane,x){
@@ -279,7 +300,7 @@ function resolve(lane,x){
   return best;
 }
 function pressureFromY(lane,y){
-  const a = lane===0 ? neckTop : H/2, b = lane===0 ? H/2 : neckBot;
+  const a = one() ? neckTop : lane===0 ? neckTop : H/2, b = one() ? neckBot : lane===0 ? H/2 : neckBot;
   return 0.1 + 0.9*Math.min(1,Math.max(0,(y-a)/(b-a)));
 }
 const glideTc = () => mode().snap ? Math.max(0.005,$('glide').value/1000/3) : 0.012;
@@ -309,7 +330,7 @@ function showReadout(){
   $('rNote').textContent = NOTES[i.pc]+i.oct;
   $('rHz').textContent = last.f.toFixed(1)+' Hz';
   $('rCents').textContent = (i.cents>0?'+':'')+i.cents+' cents';
-  $('rString').textContent = LANE_NAME[last.lane];
+  $('rString').textContent = laneName(last.lane);
 }
 
 /* ---------- pointer ---------- */
@@ -317,7 +338,7 @@ function pt(e){ const r = cv.getBoundingClientRect(); return {x:e.clientX-r.left
 cv.addEventListener('pointerdown',e=>{
   e.preventDefault(); ensureAudio();
   const q = pt(e); cv.setPointerCapture(e.pointerId);
-  begin('p'+e.pointerId, q.y<H/2?0:1, q.x, q.y);
+  begin('p'+e.pointerId, one()?1:(q.y<H/2?0:1), q.x, q.y);
 });
 cv.addEventListener('pointermove',e=>{ if (active.has('p'+e.pointerId)){ const q = pt(e); move('p'+e.pointerId,q.x,q.y); } });
 for (const t of ['pointerup','pointercancel','lostpointercapture']) cv.addEventListener(t,e=>end('p'+e.pointerId));
@@ -332,6 +353,7 @@ addEventListener('keydown',e=>{
   let lane=-1, idx=KEYS.upper.indexOf(e.code);
   if (idx>=0) lane=0; else { idx = KEYS.lower.indexOf(e.code); if (idx>=0) lane=1; }
   if (lane<0) return;
+  if (one() && lane===0){ lane=1; idx+=5; }
   const f = candidates(lane)[idx]; if (!f) return;
   e.preventDefault(); ensureAudio();
   begin('k'+e.code,lane,xFromFreq(lane,f),laneY[lane]+H*0.1);
@@ -357,7 +379,19 @@ $('glide').addEventListener('input',syncControls);
 $('reverb').addEventListener('input',()=>{ syncControls(); if (wet) wet.gain.setTargetAtTime($('reverb').value/100*0.9,ctx.currentTime,0.05); });
 $('vol').addEventListener('input',()=>{ syncControls(); if (master) master.gain.setTargetAtTime($('vol').value/100,ctx.currentTime,0.03); });
 $('tuning').addEventListener('change',()=>{ tonic = +$('tuning').value; });
-syncControls();
+const PRESET = {
+  amazigh:{vibDepth:6,vibRate:5.5,reverb:20,mode:'souss',sub:'A one-string horsehair fiddle with a skin-covered body. Press and drag along the string to bow it and slide the pitch.'},
+  andalusian:{vibDepth:18,vibRate:5.2,reverb:35,mode:'rast',sub:'A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.'}
+};
+function applyInstrument(){
+  const p = PRESET[$('inst').value];
+  for (const id of [...active.keys()]) end(id);
+  $('vibDepth').value = p.vibDepth; $('vibRate').value = p.vibRate; $('reverb').value = p.reverb; $('mode').value = p.mode;
+  $('sub').textContent = p.sub;
+  if (wet) wet.gain.setTargetAtTime(p.reverb/100*0.9,ctx.currentTime,0.05);
+  layout(); syncControls();
+}
+$('inst').addEventListener('change',applyInstrument);
 
 /* ---------- demo phrase ---------- */
 // [lane, scale step, beats]; step null = lift the bow
@@ -375,12 +409,13 @@ async function playDemo(){
   $('demo').setAttribute('aria-pressed','true'); $('demo').textContent = 'Stop the phrase';
   const beat = 460;
   let curLane = -1;
-  for (const [lane,step,beats] of PHRASE){
+  for (let [lane,step,beats] of PHRASE){
     if (token !== demoRun) break;
     if (step === null){ end('demo'); curLane = -1; }
     else {
-      const list = candidates(lane), f = list[Math.min(step,list.length-1)];
-      const x = xFromFreq(lane,f), y = laneY[lane]+H*0.12;
+      const list = candidates(one()?1:lane), f = list[Math.min(step,list.length-1)];
+      const x = xFromFreq(one()?1:lane,f), y = laneY[one()?1:lane]+H*0.12;
+      if (one()) lane = 1;
       if (curLane !== lane){ begin('demo',lane,x,y); curLane = lane; } else move('demo',x,y);
     }
     await sleep(beats*beat);
@@ -424,6 +459,7 @@ function drawStatic(){
   // ticks
   g.font = '11px Figtree, sans-serif'; g.textAlign = 'center';
   for (let lane=0;lane<2;lane++){
+    if (one() && lane===0) continue;
     const y = laneY[lane], snap = mode().snap;
     let lastLabel = -99;
     for (const f of candidates(lane)){
@@ -448,6 +484,7 @@ function drawStrings(t){
   for (let i=ghosts.length-1;i>=0;i--){ ghosts[i].amp *= .9; if (ghosts[i].amp<.02) ghosts.splice(i,1); }
   for (const gh of ghosts) sounding[gh.lane] = Math.max(sounding[gh.lane],gh.amp);
   for (let lane=0;lane<2;lane++){
+    if (one() && lane===0) continue;
     const y = laneY[lane];
     const src = acts.find(n=>n.lane===lane) || ghosts.find(h=>h.lane===lane);
     const fx = src ? xFromFreq(lane,src.f) : nutX;
@@ -487,6 +524,7 @@ function frame(t){
 }
 function redrawOnce(){ layout(); }
 new ResizeObserver(redrawOnce).observe(cv);
+$('sub').textContent = PRESET.amazigh.sub;
 layout(); requestAnimationFrame(frame);
 </script>
 </body>
