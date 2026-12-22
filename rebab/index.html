@@ -207,7 +207,7 @@ function ensureAudio(){
 }
 const cutoff = (p,lane) => one() ? 1300 + p*900 : (lane?650:850) + p*p*3600;
 const level  = p => (0.16 + 0.26*p)*(one()?1.1:1);
-const noiseLvl = p => one() ? 0.01+0.02*p : 0.02+0.05*p;
+const noiseLvl = p => one() ? 0.004+0.006*p : 0.02+0.05*p;
 function shaperCurve(k){ const n=1024,c=new Float32Array(n); for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=Math.tanh(k*x)/Math.tanh(k);} return c; }
 const FORMANTS = {
   amazigh:[[400,4,1.3],[570,5,2.4],[710,6,1.4],[950,6,.7]],  // peaks measured from a solo rrbab recording
@@ -219,7 +219,7 @@ function makeVoice(lane,f,p){
   const o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
   o1.type = o2.type = 'sawtooth';
   o1.frequency.value = o2.frequency.value = f;
-  o2.detune.value = one()?13:7;
+  o2.detune.value = one()?2:7;
   const mix = ctx.createGain(); mix.gain.value = 0.5; o1.connect(mix); o2.connect(mix);
 
   const lfo = ctx.createOscillator(); lfo.frequency.value = +$('vibRate').value;
@@ -229,10 +229,10 @@ function makeVoice(lane,f,p){
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7; lp.frequency.value = cutoff(p,lane);
   mix.connect(lp);
   let src = lp;
-  if (one()){ // coarse horsehair buzz
-    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(2.2); ws.oversample = '2x';
+  if (one()){ // no distortion: a second low-pass just keeps the highs down, as on the recording
+
     const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 1500; lp2.Q.value = 0.6; // keeps the highs low, as on the recording
-    lp.connect(ws); ws.connect(lp2); src = lp2;
+    lp.connect(lp2); src = lp2;
   }
 
   // fixed resonances stand in for the skin-covered body: they stay put as the pitch moves
@@ -250,8 +250,6 @@ function makeVoice(lane,f,p){
   const ng = ctx.createGain(); ng.gain.value = noiseLvl(p);
   ns.connect(nf); nf.connect(ng);
 
-  // bridge rasp: the noise is multiplied by the string signal, so it buzzes with every cycle
-  if (one()){ const rg = ctx.createGain(); rg.gain.value = 0.25; lp.connect(rg); rg.connect(ng.gain); }
 
   const env = ctx.createGain(); env.gain.value = 0;
   const trem = ctx.createGain(); trem.gain.value = 1;
