@@ -95,7 +95,8 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
         <option value="146.83">D3 (upper A3)</option>
         <option value="164.81">E3 (upper B3)</option>
         <option value="196">G3 (upper D4)</option>
-        <option value="220" selected>A3 (upper E4)</option>
+        <option value="233.08" selected>B♭3 (upper F4)</option>
+        <option value="220">A3 (upper E4)</option>
         <option value="246.94">B3 (upper F♯4)</option>
         <option value="293.66">D4 (upper A4)</option>
       </select>
@@ -125,6 +126,7 @@ kbd{background:#34221a;border:1px solid #5b3d28;border-radius:4px;padding:0 5px;
       <input type="range" id="vol" min="0" max="100" step="1" value="80" aria-label="Volume">
     </div>
     <div class="field">
+      <label class="check"><input type="checkbox" id="drone" checked> Low drone an octave below the string</label>
       <label class="check"><input type="checkbox" id="lateVib" checked> Let vibrato bloom after the attack</label>
       <button id="demo" type="button" aria-pressed="false">Play a short phrase</button>
     </div>
@@ -201,13 +203,14 @@ function ensureAudio(){
     const nd = noiseBuf.getChannelData(0); for (let i=0;i<nl;i++) nd[i] = Math.random()*2-1;
   }
   if (ctx.state === 'suspended') ctx.resume();
+  updateDrone();
 }
-const cutoff = (p,lane) => one() ? 2200 + p*p*5000 : (lane?650:850) + p*p*3600;
-const level  = p => (0.16 + 0.26*p)*(one()?0.8:1);
-const noiseLvl = p => one() ? 0.02+0.05*p : 0.02+0.05*p;
+const cutoff = (p,lane) => one() ? 1300 + p*900 : (lane?650:850) + p*p*3600;
+const level  = p => (0.16 + 0.26*p)*(one()?1.1:1);
+const noiseLvl = p => one() ? 0.01+0.02*p : 0.02+0.05*p;
 function shaperCurve(k){ const n=1024,c=new Float32Array(n); for(let i=0;i<n;i++){const x=i*2/n-1; c[i]=Math.tanh(k*x)/Math.tanh(k);} return c; }
 const FORMANTS = {
-  amazigh:[[650,9,1.6],[1500,8,2.2],[2300,7,2.4],[3400,5,1.2]],
+  amazigh:[[400,4,1.3],[570,5,2.4],[710,6,1.4],[950,6,.7]],  // peaks measured from a solo rrbab recording
   andalusian:[[300,5,2.2],[1150,6,1.5],[2500,3.5,.8]]
 };
 
@@ -227,8 +230,9 @@ function makeVoice(lane,f,p){
   mix.connect(lp);
   let src = lp;
   if (one()){ // coarse horsehair buzz
-    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(5); ws.oversample = '2x';
-    lp.connect(ws); src = ws;
+    const ws = ctx.createWaveShaper(); ws.curve = shaperCurve(2.2); ws.oversample = '2x';
+    const lp2 = ctx.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 1500; lp2.Q.value = 0.6; // keeps the highs low, as on the recording
+    lp.connect(ws); ws.connect(lp2); src = lp2;
   }
 
   // fixed resonances stand in for the skin-covered body: they stay put as the pitch moves
@@ -242,12 +246,12 @@ function makeVoice(lane,f,p){
 
   // rosin and hair noise
   const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
-  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = one()?3200:2400; nf.Q.value = one()?0.6:0.8;
+  const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = one()?1200:2400; nf.Q.value = one()?0.7:0.8;
   const ng = ctx.createGain(); ng.gain.value = noiseLvl(p);
   ns.connect(nf); nf.connect(ng);
 
   // bridge rasp: the noise is multiplied by the string signal, so it buzzes with every cycle
-  if (one()){ const rg = ctx.createGain(); rg.gain.value = 0.6; lp.connect(rg); rg.connect(ng.gain); }
+  if (one()){ const rg = ctx.createGain(); rg.gain.value = 0.25; lp.connect(rg); rg.connect(ng.gain); }
 
   const env = ctx.createGain(); env.gain.value = 0;
   const trem = ctx.createGain(); trem.gain.value = 1;
@@ -400,7 +404,7 @@ $('glide').addEventListener('input',syncControls);
 $('strokes').addEventListener('input',()=>{ syncControls(); active.forEach(n=>n.voice.strokes()); });
 $('reverb').addEventListener('input',()=>{ syncControls(); if (wet) wet.gain.setTargetAtTime($('reverb').value/100*0.9,ctx.currentTime,0.05); });
 $('vol').addEventListener('input',()=>{ syncControls(); if (master) master.gain.setTargetAtTime($('vol').value/100,ctx.currentTime,0.03); });
-$('tuning').addEventListener('change',()=>{ tonic = +$('tuning').value; });
+$('tuning').addEventListener('change',()=>{ tonic = +$('tuning').value; updateDrone(); });
 const PRESET = {
   amazigh:{vibDepth:5,vibRate:6,reverb:12,strokes:3,mode:'souss',sub:'A one-string horsehair fiddle with a skin-covered body. Press and drag along the string to bow it and slide the pitch.'},
   andalusian:{vibDepth:18,vibRate:5.2,reverb:35,strokes:0,mode:'rast',sub:'A two-string bowed fiddle with a skin-covered body. Press and drag along a string to bow it and slide the pitch.'}
@@ -410,10 +414,30 @@ function applyInstrument(){
   for (const id of [...active.keys()]) end(id);
   $('vibDepth').value = p.vibDepth; $('vibRate').value = p.vibRate; $('reverb').value = p.reverb; $('strokes').value = p.strokes; $('mode').value = p.mode;
   $('sub').textContent = p.sub;
+  updateDrone();
   if (wet) wet.gain.setTargetAtTime(p.reverb/100*0.9,ctx.currentTime,0.05);
   layout(); syncControls(); active.forEach(n=>n.voice.strokes());
 }
 $('inst').addEventListener('change',applyInstrument);
+
+/* ---------- drone ---------- */
+let droneNodes = null;
+function updateDrone(){
+  if (!ctx) return;
+  const on = $('drone').checked && one();
+  if (on && !droneNodes){
+    const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = tonic/2;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 420;
+    const gn = ctx.createGain(); gn.gain.value = 0;
+    o.connect(f); f.connect(gn); gn.connect(bus); o.start();
+    gn.gain.setTargetAtTime(0.1,ctx.currentTime,0.4);
+    droneNodes = {o,gn};
+  } else if (!on && droneNodes){
+    const d = droneNodes; droneNodes = null;
+    d.gn.gain.setTargetAtTime(0,ctx.currentTime,0.2); d.o.stop(ctx.currentTime+1.2);
+  } else if (droneNodes) droneNodes.o.frequency.setTargetAtTime(tonic/2,ctx.currentTime,0.05);
+}
+$('drone').addEventListener('change',updateDrone);
 
 /* ---------- demo phrase ---------- */
 // [lane, scale step, beats]; step null = lift the bow
